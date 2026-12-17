@@ -1,124 +1,194 @@
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
   <title>Accessible Transit &amp; Bike Planner | SDG 11 &amp; 13</title>
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
-  />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <!-- Every element with data-i18n="key" gets its text from the TEXT list in app.js (English / 中文) -->
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">SDG</div>
       <div>
-        <h1>Accessible Transit &amp; Bike-Route Planner</h1>
-        <p class="subtitle">Low-Carbon &amp; Step-Free Commute Platform — Taoyuan &amp; Zhongli</p>
+        <h1 data-i18n="title">Accessible Transit &amp; Bike-Route Planner</h1>
+        <p class="subtitle" data-i18n="subtitle">Low-carbon, step-free commuting in Taoyuan &amp; Zhongli</p>
       </div>
     </div>
-    <div class="badges" aria-label="Sustainable Development Goals">
-      <span class="badge">SDG 11 · Sustainable Cities</span>
-      <span class="badge">SDG 13 · Climate Action</span>
+    <div class="header-right">
+      <div class="badges" aria-label="Sustainable Development Goals">
+        <span class="badge" data-i18n="sdg11">SDG 11 · Sustainable Cities</span>
+        <span class="badge" data-i18n="sdg13">SDG 13 · Climate Action</span>
+      </div>
+      <button type="button" class="lang-btn" id="lang-btn">中文</button>
     </div>
   </header>
 
   <main class="layout">
-    <aside class="sidebar" aria-label="Route filters, impact calculator, and community notes">
+    <aside class="sidebar" aria-label="Location, filters, impact calculator, and community notes">
       <div class="stats-grid" aria-label="Network summary">
         <div class="stat-pill">
-          <span class="stat-num" id="stat-bike-count">2</span>
-          <span class="stat-label">Bike Hubs</span>
+          <span class="stat-num" id="stat-bike-count">0</span>
+          <span class="stat-label" data-i18n="statBikes">YouBike Stations</span>
         </div>
         <div class="stat-pill">
-          <span class="stat-num" id="stat-transit-count">2</span>
-          <span class="stat-label">Access Stops</span>
+          <span class="stat-num" id="stat-transit-count">0</span>
+          <span class="stat-label" data-i18n="statStops">Accessible Stations</span>
         </div>
         <div class="stat-pill">
-          <span class="stat-num" id="stat-corridor-count">1</span>
-          <span class="stat-label">Step-Free Paths</span>
+          <span class="stat-num" id="stat-co2-total">0</span>
+          <span class="stat-label" data-i18n="statSaved">kg CO₂ Saved</span>
         </div>
       </div>
 
-      <section class="card">
-        <div class="card-header">
-          <h2>Map Layers &amp; Quick Jump</h2>
+      <!-- Directions: shown after you press "Walk here" or "Bike here" on a station -->
+      <section class="card route-card" id="route-card" hidden>
+        <h2 data-i18n="routeTitle">Directions</h2>
+        <p class="route-to" id="route-to"></p>
+        <ol class="route-steps" id="route-steps"></ol>
+        <div class="route-numbers">
+          <div><b id="route-distance">–</b><span data-i18n="distance">total distance</span></div>
+          <div><b id="route-time">–</b><span data-i18n="time">total time</span></div>
         </div>
+        <button type="button" class="btn-ghost" id="route-clear-btn" data-i18n="routeClear">✕ Clear route</button>
+      </section>
+
+      <section class="card" id="track-card">
+        <h2 data-i18n="myLocation">My Location</h2>
+        <p class="hint" id="track-status" data-i18n="trackHint">Tap the button to show where you are. Your location stays on your phone and is never uploaded.</p>
+        <button type="button" class="btn-primary" id="track-btn" data-i18n="trackStart">📍 Start Tracking</button>
+        <label class="checkbox-row follow-row">
+          <input type="checkbox" id="follow-me" checked />
+          <span data-i18n="followMe">Keep the map centred on me</span>
+        </label>
+        <div class="track-info" id="track-info" hidden>
+          <div class="info-row"><span data-i18n="accuracy">Accuracy</span><b id="info-accuracy">–</b></div>
+          <div class="info-row"><span data-i18n="speed">Speed</span><b id="info-speed">–</b></div>
+          <div class="info-row"><span data-i18n="travelled">Distance travelled</span><b id="info-distance">0.00 km</b></div>
+          <div class="info-row"><span data-i18n="timeTracking">Time tracking</span><b id="info-time">0 min</b></div>
+          <div class="nearest" id="nearest-box"></div>
+          <button type="button" class="btn-secondary" id="use-trip-btn" data-i18n="useTrip">Use my trip in the CO₂ calculator</button>
+          <button type="button" class="btn-ghost" id="reset-trip-btn" data-i18n="resetTrip">Reset trip</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="layersTitle">Map Layers &amp; Quick Jump</h2>
         <label class="checkbox-row">
           <input type="checkbox" id="filter-bike" checked />
           <span class="dot dot-bike"></span>
-          <span>Bike / YouBike Hubs</span>
+          <span data-i18n="layerBikes">YouBike Stations (live)</span>
         </label>
+        <div class="youbike-row">
+          <span class="hint small" id="youbike-status">Loading live YouBike stations…</span>
+          <button type="button" class="btn-small" id="youbike-refresh" data-i18n="refresh">↻ Refresh</button>
+        </div>
         <label class="checkbox-row">
           <input type="checkbox" id="filter-transit" checked />
           <span class="dot dot-transit"></span>
-          <span>Accessible Transit Stops</span>
+          <span data-i18n="layerStops">Train, MRT &amp; HSR Stations</span>
         </label>
         <label class="checkbox-row">
           <input type="checkbox" id="filter-corridors" checked />
           <span class="dot dot-corridor"></span>
-          <span>Step-Free / Low-Slope Corridors</span>
+          <span data-i18n="layerCorridors">Step-Free / Low-Slope Corridors</span>
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="filter-notes" checked />
+          <span class="dot dot-note"></span>
+          <span data-i18n="layerNotes">Community Notes</span>
         </label>
 
         <div class="quick-spots" aria-label="Quick focus locations">
-          <button type="button" class="chip-btn" data-lat="24.9537" data-lng="121.2256" data-zoom="15">Zhongli Station</button>
-          <button type="button" class="chip-btn" data-lat="24.9875" data-lng="121.2588" data-zoom="15">Neili Station</button>
-          <button type="button" class="chip-btn" data-lat="24.9703" data-lng="121.2674" data-zoom="15">Yuan Ze Area</button>
+          <button type="button" class="chip-btn" data-lat="24.95332" data-lng="121.22616" data-i18n="zhongli">Zhongli Station</button>
+          <button type="button" class="chip-btn" data-lat="24.97256" data-lng="121.25835" data-i18n="neili">Neili Station</button>
+          <button type="button" class="chip-btn" data-lat="24.96861" data-lng="121.26755" data-i18n="yuanze">Yuan Ze University</button>
+          <button type="button" class="chip-btn" id="show-all-btn" data-i18n="showAll">Show All Taoyuan</button>
         </div>
       </section>
 
       <section class="card">
-        <h2>Commute &amp; CO₂ Savings</h2>
+        <h2 data-i18n="calcTitle">Commute &amp; CO₂ Savings</h2>
         <form id="calc-form">
-          <label for="distance-km">Trip Distance (km)</label>
-          <input type="number" id="distance-km" min="0.5" max="50" step="0.5" value="3.5" required />
+          <label for="distance-km" data-i18n="calcDistance">Trip Distance (km)</label>
+          <input type="number" id="distance-km" min="0.1" max="100" step="0.1" value="3.5" required />
 
-          <label for="mode-select">Planned Low-Carbon Mode</label>
+          <label for="mode-select" data-i18n="calcMode">Planned Low-Carbon Mode</label>
           <select id="mode-select">
-            <option value="bike">Bike / YouBike (0 kg CO₂/km)</option>
-            <option value="bus">Accessible Bus / Transit (~0.03 kg CO₂/km)</option>
-            <option value="walk">Walking / Step-Free Path (0 kg CO₂/km)</option>
+            <option value="bike" data-i18n="modeBike">Bike / YouBike (0 kg CO₂/km)</option>
+            <option value="bus" data-i18n="modeBus">Accessible Bus / Transit (~0.03 kg CO₂/km)</option>
+            <option value="walk" data-i18n="modeWalk">Walking / Step-Free Path (0 kg CO₂/km)</option>
           </select>
 
-          <label for="baseline-select">Replaced Trip Type</label>
+          <label for="baseline-select" data-i18n="calcReplaced">Replaced Trip Type</label>
           <select id="baseline-select">
-            <option value="0.07">Gas Scooter (~0.07 kg CO₂/km)</option>
-            <option value="0.17">Passenger Car (~0.17 kg CO₂/km)</option>
+            <option value="0.07" data-i18n="baseScooter">Gas Scooter (~0.07 kg CO₂/km)</option>
+            <option value="0.17" data-i18n="baseCar">Passenger Car (~0.17 kg CO₂/km)</option>
           </select>
 
-          <button type="submit" class="btn-primary">Calculate Impact</button>
+          <button type="submit" class="btn-primary" data-i18n="calcBtn">Calculate Impact</button>
         </form>
 
-        <div id="calc-result" class="result-box" aria-live="polite">
-          <div class="result-highlight">0.25 kg CO₂ Saved</div>
-          <div class="result-sub">Estimated Bike Time: ~14 min</div>
+        <div id="calc-result" class="result-box" aria-live="polite"></div>
+        <button type="button" class="btn-secondary" id="save-calc-btn" data-i18n="saveCalc">＋ Add this trip to My Impact</button>
+        <p class="hint small" data-i18n="calcNote">Emission values are rough estimates for a class project, not official figures.</p>
+      </section>
+
+      <!-- My Impact: every saved trip, with totals -->
+      <section class="card">
+        <h2 data-i18n="impactTitle">My Impact</h2>
+        <div class="impact-totals">
+          <div><b id="impact-trips">0</b><span data-i18n="trips">trips</span></div>
+          <div><b id="impact-km">0</b><span>km</span></div>
+          <div><b id="impact-co2">0</b><span data-i18n="kgSaved">kg CO₂ saved</span></div>
         </div>
+        <p class="hint small" id="impact-compare"></p>
+        <ul id="trips-list" class="trips-list"></ul>
+        <p class="hint small" id="trips-empty" data-i18n="tripsEmpty">No trips yet. Track a trip and press Stop, or add one from the calculator.</p>
+        <button type="button" class="btn-ghost" id="clear-trips-btn" data-i18n="clearTrips">Clear history</button>
       </section>
 
       <section class="card">
-        <h2>Route &amp; Accessibility Notes</h2>
+        <h2 data-i18n="notesTitle">Route &amp; Accessibility Notes</h2>
         <form id="report-form">
-          <label for="note-location">Location / Stop</label>
-          <input type="text" id="note-location" placeholder="e.g., Zhongli Station or Neili" required />
+          <label for="note-location" data-i18n="noteLocation">Location / Stop</label>
+          <input type="text" id="note-location" data-i18n-placeholder="noteLocationPh" placeholder="e.g., Zhongli Station or Neili" maxlength="60" required />
 
-          <label for="note-detail">Accessibility or Path Note</label>
-          <input type="text" id="note-detail" placeholder="e.g., Smooth ramp or busy lane" required />
+          <label for="note-detail" data-i18n="noteDetail">Accessibility or Path Note</label>
+          <input type="text" id="note-detail" data-i18n-placeholder="noteDetailPh" placeholder="e.g., Smooth ramp or busy lane" maxlength="140" required />
 
-          <button type="submit" class="btn-secondary">Add Note</button>
+          <label class="checkbox-row pin-row">
+            <input type="checkbox" id="note-pin" />
+            <span data-i18n="notePin">Pin this note on the map (tap the map to choose a spot)</span>
+          </label>
+
+          <button type="submit" class="btn-secondary" data-i18n="addNote">Add Note</button>
         </form>
         <ul id="notes-list" class="notes-list"></ul>
+        <p class="hint small" id="notes-empty" data-i18n="notesEmpty">No notes yet. Notes are saved in this browser.</p>
       </section>
     </aside>
 
     <section class="map-panel" aria-label="Interactive transit and bike map">
       <div id="map"></div>
-      <div class="map-legend" aria-label="Map legend">
-        <div class="legend-title">Legend</div>
-        <div class="legend-item"><span class="dot dot-bike"></span> Bike / YouBike</div>
-        <div class="legend-item"><span class="dot dot-transit"></span> Accessible Stop</div>
-        <div class="legend-item"><span class="dot dot-corridor"></span> Step-Free Route</div>
-      </div>
+      <button type="button" class="map-style-btn" id="map-style-btn" data-i18n="lightMap">☀️ Light map</button>
+      <details class="map-legend" open>
+        <summary class="legend-title" data-i18n="legend">Legend</summary>
+        <div class="legend-item"><span class="dot dot-bike"></span> <span data-i18n="legendMany">YouBike: 3+ bikes</span></div>
+        <div class="legend-item"><span class="dot dot-few"></span> <span data-i18n="legendFew">YouBike: 1–2 bikes</span></div>
+        <div class="legend-item"><span class="dot dot-empty"></span> <span data-i18n="legendNone">YouBike: no bikes</span></div>
+        <div class="legend-item"><span class="dot dot-transit"></span> <span data-i18n="legendStop">Station: wheelchair accessible</span></div>
+        <div class="legend-item"><span class="dot dot-unknown"></span> <span data-i18n="legendUnknown">Station: access not confirmed</span></div>
+        <div class="legend-item"><span class="dot dot-corridor line"></span> <span data-i18n="legendCorridor">Step-Free Route</span></div>
+        <div class="legend-item"><span class="dot dot-route line"></span> <span data-i18n="legendRoute">Directions: bike</span></div>
+        <div class="legend-item"><span class="dot dot-route-walk line"></span> <span data-i18n="legendRouteWalk">Directions: walk</span></div>
+        <div class="legend-item"><span class="dot dot-note"></span> <span data-i18n="legendNote">Community Note</span></div>
+        <div class="legend-item"><span class="dot dot-me"></span> <span data-i18n="legendMe">You</span></div>
+      </details>
+      <div class="toast" id="toast" role="status" hidden></div>
     </section>
   </main>
 

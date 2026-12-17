@@ -6,11 +6,21 @@
   --muted: #cbd5e1;
   --accent: #10b981;
   --accent-dark: #059669;
+  --bike: #10b981;
+  --transit: #38bdf8;
+  --corridor: #f59e0b;
+  --note: #e879f9;
+  --me: #3b82f6;
   --border: #334155;
 }
 
 * {
   box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
 }
 
 body {
@@ -19,17 +29,40 @@ body {
   background: var(--bg);
   color: var(--text);
   line-height: 1.5;
+  display: flex;
+  flex-direction: column;
 }
 
+/* ---------- Header ---------- */
 .topbar {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 14px 20px;
+  padding: 12px 20px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-mark {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  color: #06281e;
+  background: linear-gradient(135deg, #34d399, #38bdf8);
 }
 
 .topbar h1 {
@@ -59,10 +92,12 @@ body {
   font-weight: 600;
 }
 
+/* ---------- Layout ---------- */
 .layout {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: 360px 1fr;
-  height: calc(100vh - 72px);
 }
 
 .sidebar {
@@ -75,6 +110,36 @@ body {
   border-right: 1px solid var(--border);
 }
 
+/* ---------- Stats ---------- */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.stat-pill {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 6px;
+  text-align: center;
+}
+
+.stat-num {
+  display: block;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #6ee7b7;
+  line-height: 1.1;
+}
+
+.stat-label {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+/* ---------- Cards + forms ---------- */
 .card {
   background: var(--panel);
   border: 1px solid var(--border);
@@ -87,6 +152,21 @@ body {
   font-size: 1rem;
 }
 
+.hint {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.hint.small {
+  font-size: 0.75rem;
+  margin-top: 8px;
+}
+
+.hint.error {
+  color: #fca5a5;
+}
+
 .checkbox-row {
   display: flex;
   align-items: center;
@@ -94,6 +174,13 @@ body {
   margin-bottom: 8px;
   cursor: pointer;
   font-size: 0.92rem;
+}
+
+.checkbox-row input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
 }
 
 form label {
@@ -104,6 +191,11 @@ form label {
   margin-bottom: 4px;
 }
 
+form label.checkbox-row {
+  display: flex;
+  margin-top: 10px;
+}
+
 form input,
 form select {
   width: 100%;
@@ -112,18 +204,29 @@ form select {
   border: 1px solid var(--border);
   background: var(--panel-light);
   color: var(--text);
-  font-size: 0.92rem;
+  font-size: 16px; /* 16px stops phones zooming in when you tap a field */
+}
+
+form input[type="checkbox"] {
+  width: 16px;
 }
 
 button {
   width: 100%;
   margin-top: 12px;
-  padding: 9px 12px;
+  padding: 10px 12px;
   border: none;
   border-radius: 6px;
   font-weight: 600;
   cursor: pointer;
   font-size: 0.92rem;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid #fbbf24;
+  outline-offset: 2px;
 }
 
 .btn-primary {
@@ -136,9 +239,25 @@ button {
   color: #ffffff;
 }
 
+.btn-primary.active {
+  background: #ef4444;
+  color: #fff;
+}
+
 .btn-secondary {
-  background: #38bdf8;
+  background: var(--transit);
   color: #082f49;
+}
+
+.btn-secondary:hover {
+  background: #0ea5e9;
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  margin-top: 8px;
 }
 
 .result-box {
@@ -150,6 +269,382 @@ button {
   font-size: 0.92rem;
 }
 
+.result-highlight {
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: #6ee7b7;
+}
+
+.result-sub {
+  color: var(--muted);
+}
+
+/* ---------- Quick jump ---------- */
+.quick-spots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.chip-btn {
+  margin: 0;
+  padding: 7px 8px;
+  border-radius: 999px;
+  background: var(--panel-light);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+}
+
+.chip-btn:hover {
+  border-color: var(--accent);
+}
+
+/* ---------- Colour dots (legend + filters) ---------- */
+.dot {
+  flex: none;
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+}
+
+.dot-bike { background: #22c55e; }
+.dot-few { background: #facc15; }
+.dot-empty { background: #ef4444; }
+.dot-transit { background: var(--transit); }
+.dot-unknown { background: #94a3b8; }
+.dot-transit, .dot-unknown { border-radius: 3px; }
+
+/* Train / MRT station icon on the map */
+.station-marker {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  background: #38bdf8;
+  border: 3px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+
+.station-marker.unknown {
+  background: #94a3b8;
+}
+
+.access-yes { color: #047857; font-weight: 600; }
+.access-unknown { color: #b45309; }
+.dot-corridor { background: var(--corridor); border-radius: 3px; }
+.dot-corridor.line { width: 18px; height: 6px; border: none; }
+.dot-note { background: var(--note); }
+.dot-me { background: var(--me); box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.35); }
+
+/* ---------- Tracking panel ---------- */
+.follow-row {
+  margin-top: 10px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.track-info {
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.88rem;
+  padding: 3px 0;
+}
+
+.info-row span {
+  color: var(--muted);
+}
+
+.nearest {
+  margin-top: 8px;
+  font-size: 0.85rem;
+}
+
+.nearest-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  margin-top: 6px;
+  border-radius: 6px;
+  background: var(--panel-light);
+  cursor: pointer;
+}
+
+.nearest-title {
+  display: block;
+  margin-top: 10px;
+}
+
+.nearest-name {
+  flex: 1;
+}
+
+.nearest-dist {
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.nearest-item small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+/* YouBike status line + refresh button */
+.youbike-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -2px 0 10px 24px;
+}
+
+.youbike-row .hint {
+  margin: 0;
+}
+
+.btn-small {
+  width: auto;
+  margin: 0;
+  padding: 4px 10px;
+  background: var(--panel-light);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+/* Station popup */
+.popup-tw {
+  color: #6b7280;
+  font-size: 0.85em;
+}
+
+.popup-counts {
+  display: flex;
+  gap: 14px;
+  margin: 6px 0;
+}
+
+.popup-counts b {
+  display: block;
+  font-size: 1.6em;
+  line-height: 1.1;
+}
+
+/* Walk here / Bike here buttons inside popups */
+.popup-route {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.route-btn {
+  flex: 1;
+  width: auto;
+  margin: 0;
+  padding: 6px 8px;
+  min-height: 0;
+  font-size: 0.85em;
+  background: #a855f7;
+  color: #fff;
+}
+
+.route-btn:hover {
+  background: #9333ea;
+}
+
+.popup-route {
+  flex-wrap: wrap;
+}
+
+.route-btn.youbike {
+  background: #16a34a;
+}
+
+.route-btn.youbike:hover {
+  background: #15803d;
+}
+
+/* Directions card */
+.route-card {
+  border-color: #a855f7;
+}
+
+.route-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 10px;
+}
+
+.route-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: var(--panel-light);
+  border-left: 4px solid #a855f7;
+  font-size: 0.88rem;
+}
+
+.route-steps li.step-walk {
+  border-left-style: dashed;
+  border-left-color: #f0abfc;
+}
+
+.step-icon {
+  font-size: 1.2rem;
+}
+
+.step-text {
+  flex: 1;
+}
+
+.step-num {
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.step-text small,
+.step-num small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+/* YouBike pickup / drop-off pins on the route */
+.route-pin {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  background: #a855f7;
+  border: 3px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+.route-to {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.route-numbers,
+.impact-totals {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  text-align: center;
+}
+
+.impact-totals {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.route-numbers div,
+.impact-totals div {
+  background: var(--panel-light);
+  border-radius: 8px;
+  padding: 8px 4px;
+}
+
+.route-numbers b,
+.impact-totals b {
+  display: block;
+  font-size: 1.3rem;
+  color: #c4b5fd;
+}
+
+.impact-totals b {
+  color: #6ee7b7;
+}
+
+.route-numbers span,
+.impact-totals span {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+/* Trip history list */
+.trips-list {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+}
+
+.trips-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.86rem;
+}
+
+.trips-list li b {
+  color: #6ee7b7;
+}
+
+.dot-route {
+  background: #a855f7;
+}
+
+.dot-route-walk {
+  background: repeating-linear-gradient(90deg, #f0abfc 0 4px, transparent 4px 7px);
+}
+
+/* Header: badges + language button */
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lang-btn {
+  flex: none;
+  white-space: nowrap;
+  width: auto;
+  margin: 0;
+  padding: 6px 12px;
+  background: var(--panel-light);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+/* Light / dark map button */
+.map-style-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  width: auto;
+  margin: 0;
+  background: rgba(15, 23, 42, 0.9);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+/* ---------- Notes ---------- */
 .notes-list {
   list-style: none;
   padding: 0;
@@ -160,29 +655,336 @@ button {
 }
 
 .notes-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   background: var(--panel-light);
-  border-left: 3px solid #38bdf8;
+  border-left: 3px solid var(--note);
   padding: 8px 10px;
   border-radius: 6px;
   font-size: 0.86rem;
 }
 
-.map-panel,
-#map {
-  width: 100%;
-  height: 100%;
+.notes-list li .note-text {
+  flex: 1;
 }
 
+.notes-list li time {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.notes-list li button {
+  width: auto;
+  margin: 0;
+  padding: 2px 8px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.notes-list li button:hover {
+  color: #fca5a5;
+  border-color: #fca5a5;
+}
+
+/* ---------- Map ---------- */
+.map-panel {
+  position: relative;
+  min-height: 0;
+}
+
+#map {
+  position: absolute;
+  inset: 0;
+}
+
+.map-legend {
+  position: absolute;
+  right: 12px;
+  bottom: 28px;
+  z-index: 2;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.8rem;
+}
+
+.legend-title {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.map-legend[open] .legend-title {
+  margin-bottom: 4px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.toast {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  z-index: 3;
+  background: rgba(15, 23, 42, 0.95);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.85rem;
+  max-width: 90%;
+  text-align: center;
+}
+
+/* Your-location marker */
+.me-marker {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--me);
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.6);
+  animation: pulse 2s infinite;
+}
+
+/* Area names on the map */
+.area-label {
+  pointer-events: none;
+  text-align: center;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+}
+
+.area-name {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #f3f4f6;
+}
+
+.area-sub {
+  font-size: 10px;
+  color: #9ca3af;
+}
+
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.6); }
+  70% { box-shadow: 0 0 0 14px rgba(59, 130, 246, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+}
+
+.maplibregl-popup-content {
+  color: #111827;
+  font-size: 14px;
+  border-radius: 8px;
+  padding-right: 28px;
+}
+
+/* Stop our big "button" style from changing the popup's close (×) button */
+.maplibregl-popup-close-button {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 2px 8px;
+  font-size: 20px;
+  color: #374151;
+}
+
+/* ---------- Phone layout: map on top, panels below ---------- */
 @media (max-width: 820px) {
-  .layout {
-    grid-template-columns: 1fr;
+  body {
+    display: block;
     height: auto;
   }
 
-  #map {
-    height: 420px;
+  .topbar {
+    padding: 10px 14px;
   }
-}
-.leaflet-tile-pane {
-  filter: grayscale(100%) invert(95%) contrast(115%) brightness(88%);
+
+  .topbar h1 {
+    font-size: 1.05rem;
+  }
+
+  .badges {
+    display: none;
+  }
+
+  .topbar {
+    flex-wrap: nowrap;
+  }
+
+  .lang-btn {
+    min-height: 40px;
+    font-size: 0.95rem;
+  }
+
+  .route-btn {
+    min-height: 40px;
+    font-size: 15px;
+  }
+
+  .trips-list li {
+    font-size: 1rem;
+  }
+
+  .route-steps li {
+    font-size: 1rem;
+  }
+
+  .step-text small,
+  .step-num small {
+    font-size: 0.88rem;
+  }
+
+  .route-numbers span,
+  .impact-totals span {
+    font-size: 0.85rem;
+  }
+
+  .layout {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+
+  .sidebar {
+    border-right: none;
+    overflow: visible;
+    padding: 12px;
+  }
+
+  .map-panel {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    height: 55vh;
+    min-height: 320px;
+  }
+
+  .map-legend {
+    font-size: 0.85rem;
+    padding: 6px 10px;
+    top: 56px;
+    bottom: auto;
+    right: 8px;
+  }
+
+  /* ---- Bigger text and buttons so it is easy to read and tap ---- */
+  body {
+    font-size: 17px;
+  }
+
+  .card {
+    padding: 16px;
+  }
+
+  .card h2 {
+    font-size: 1.2rem;
+  }
+
+  .hint {
+    font-size: 0.95rem;
+  }
+
+  .hint.small {
+    font-size: 0.85rem;
+  }
+
+  .checkbox-row {
+    font-size: 1rem;
+    padding: 6px 0;
+  }
+
+  .checkbox-row input {
+    width: 22px;
+    height: 22px;
+  }
+
+  .dot {
+    width: 16px;
+    height: 16px;
+  }
+
+  form label {
+    font-size: 0.95rem;
+  }
+
+  form input,
+  form select {
+    padding: 12px;
+  }
+
+  button {
+    min-height: 48px;
+    font-size: 1.05rem;
+  }
+
+  .chip-btn,
+  .btn-small {
+    min-height: 44px;
+    font-size: 0.95rem;
+  }
+
+  .stat-num {
+    font-size: 1.8rem;
+  }
+
+  .stat-label {
+    font-size: 0.85rem;
+  }
+
+  .info-row {
+    font-size: 1.05rem;
+    padding: 6px 0;
+  }
+
+  .nearest-item {
+    padding: 10px;
+    font-size: 1rem;
+  }
+
+  .nearest-item small {
+    font-size: 0.88rem;
+  }
+
+  .notes-list li {
+    font-size: 1rem;
+  }
+
+  .notes-list li button {
+    min-height: 36px;
+  }
+
+  .result-highlight {
+    font-size: 1.6rem;
+  }
+
+  .youbike-row {
+    margin-left: 0;
+  }
+
+  /* Bigger map zoom buttons and popups */
+  .maplibregl-ctrl-group button {
+    width: 40px;
+    height: 40px;
+    min-height: 0;
+  }
+
+  .maplibregl-popup-content {
+    font-size: 16px;
+    padding: 12px 16px;
+  }
+
+  .area-name {
+    font-size: 13px;
+  }
+
+  .area-sub {
+    font-size: 12px;
+  }
 }
