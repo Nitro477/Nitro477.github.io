@@ -148,6 +148,7 @@ const TEXT = {
     searchClear: "✕ Clear",
     recent: "Recent",
     recentTitle: "Your recent searches",
+    showingFor: "Showing results for \"{q}\"",
     langButton: "中文"
   },
   zh: {
@@ -287,6 +288,7 @@ const TEXT = {
     searchClear: "✕ 清除",
     recent: "最近",
     recentTitle: "最近的搜尋",
+    showingFor: "顯示「{q}」的結果",
     langButton: "English"
   }
 };
@@ -338,6 +340,15 @@ const points = [
     lat: 24.95332,
     lng: 121.22616,
     accessible: true
+  },
+  {
+    name: "TRA Taoyuan Station",
+    nameZh: "臺鐵桃園車站",
+    line: "Taiwan Railway",
+    lineZh: "臺鐵",
+    lat: 24.98934,
+    lng: 121.31356,
+    accessible: false
   },
   {
     name: "TRA Neili Station",
@@ -773,20 +784,64 @@ function categoryName(cat) {
 }
 
 // ---------- Typo help ----------
-// How many single-letter changes (add, remove or swap a letter) turn word a into word b.
-// This is the "Levenshtein distance". e.g. "starbuks" -> "starbucks" = 1
+// How many single-letter mistakes turn word a into word b: an extra letter, a missing letter,
+// a wrong letter, or two letters swapped ("toayuan" -> "taoyuan" = 1).
+// This is the "Damerau-Levenshtein distance". d[i][j] = mistakes between the first i letters of a
+// and the first j letters of b.
 function editDistance(a, b) {
-  let previous = [];
-  for (let j = 0; j <= b.length; j++) previous.push(j);
+  const d = [];
+  for (let i = 0; i <= a.length; i++) {
+    d.push([i]);
+    for (let j = 1; j <= b.length; j++) d[i].push(i === 0 ? j : 0);
+  }
   for (let i = 1; i <= a.length; i++) {
-    const current = [i];
     for (let j = 1; j <= b.length; j++) {
       const change = a[i - 1] === b[j - 1] ? 0 : 1;
-      current.push(Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + change));
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + change);
+      // two letters next to each other swapped
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
     }
-    previous = current;
   }
-  return previous[b.length];
+  return d[a.length][b.length];
+}
+
+// ---------- Spell check ----------
+// A list of real words from place names around here (YouBike stations, train stations,
+// districts). A typed word that is not in the list gets swapped for the closest real word,
+// e.g. "toayuan station" -> "taoyuan station".
+const COMMON_WORDS = ["taoyuan", "zhongli", "neili", "pingzhen", "bade", "guishan", "luzhu", "dayuan",
+  "yangmei", "longtan", "daxi", "station", "university", "hospital", "school", "market", "night",
+  "park", "road", "street", "temple", "airport", "department", "store", "library", "stadium"];
+
+function spellingWords() {
+  const words = new Set(COMMON_WORDS);
+  youbikeStations.forEach((s) => wordsOf(s.nameEn).forEach((w) => words.add(w)));
+  points.forEach((p) => wordsOf(p.name).forEach((w) => words.add(w)));
+  CATEGORIES.forEach((cat) => cat.words.forEach((w) => wordsOf(w).forEach((x) => words.add(x))));
+  return words;
+}
+
+function correctSpelling(query) {
+  const known = spellingWords();
+  return wordsOf(query)
+    .map((typed) => {
+      // only fix longer English words that we don't know
+      if (typed.length < 5 || known.has(typed) || !/^[a-z]+$/.test(typed)) return typed;
+      const allowed = typed.length >= 8 ? 2 : 1;
+      let best = typed;
+      let bestDistance = allowed + 1;
+      known.forEach((word) => {
+        const distance = editDistance(typed, word);
+        if (distance < bestDistance) {
+          best = word;
+          bestDistance = distance;
+        }
+      });
+      return best;
+    })
+    .join(" ");
 }
 
 // true if what you typed is the start of a word ("conv" -> "convenience"),
@@ -998,10 +1053,15 @@ async function fetchJson(url) {
   }
 }
 
-async function runSearch(query) {
+async function runSearch(typedQuery) {
   const myCount = ++searchCount;
   const centre = searchCentre();
   setSearchStatus(t("searching"));
+
+  // Fix spelling mistakes first ("toayuan" -> "taoyuan"). Chinese text is left as it is.
+  const corrected = correctSpelling(typedQuery);
+  const wasCorrected = /[a-z]/i.test(typedQuery) && corrected !== wordsOf(typedQuery).join(" ");
+  const query = wasCorrected ? corrected : typedQuery;
 
   // Build the new list first, then swap it in, so the list doesn't flicker
   const rows = [];
@@ -1011,6 +1071,25 @@ async function runSearch(query) {
     .filter((r) => nameMatches(query, r.name, true))
     .slice(0, 2)
     .forEach((r) => rows.push(recentRow(r)));
+
+  // 0b. Our train, MRT and HSR stations (best name match first)
+  points
+    .filter((p) => nameMatches(query, p.name, true) || p.nameZh.includes(typedQuery))
+    .sort((a, b) => wordsOf(a.name).length - wordsOf(b.name).length)
+    .slice(0, 2)
+    .forEach((p) => {
+      const meters = getDistance(centre.lat, centre.lng, p.lat, p.lng);
+      rows.push({
+        icon: "🚆",
+        name: stopName(p),
+        detail: formatMeters(meters) + " · " + (p.accessible ? t("accessYes") : (lang === "zh" ? p.lineZh : p.line)),
+        save: { kind: "place", name: stopName(p), detail: lang === "zh" ? p.lineZh : p.line, lat: p.lat, lng: p.lng },
+        onClick: () => {
+          map.flyTo({ center: [p.lng, p.lat], zoom: 16 });
+          new maplibregl.Popup({ offset: 14 }).setLngLat([p.lng, p.lat]).setHTML(stopPopupHtml(p)).addTo(map);
+        }
+      });
+    });
 
   // 1. A kind of place? Offer "Convenience stores near you"
   const cat = findCategory(query);
@@ -1032,10 +1111,12 @@ async function runSearch(query) {
 
   // 3. Places and addresses from Photon, nearer ones ranked higher
   try {
-    const url =
-      `${PHOTON}/api/?q=${encodeURIComponent(query)}&limit=6&bbox=${TAOYUAN_BOX}` +
+    const photonUrl = (text) =>
+      `${PHOTON}/api/?q=${encodeURIComponent(text)}&limit=6&bbox=${TAOYUAN_BOX}` +
       `&lat=${centre.lat}&lon=${centre.lng}` + (lang === "en" ? "&lang=en" : "");
-    const data = await fetchJson(url);
+    let data = await fetchJson(photonUrl(query));
+    // The spelling fix found nothing? Then try exactly what was typed
+    if (wasCorrected && data.features.length === 0) data = await fetchJson(photonUrl(typedQuery));
     if (myCount !== searchCount) return; // a newer search has started
 
     data.features.forEach((f) => {
@@ -1064,7 +1145,13 @@ async function runSearch(query) {
   addStationRows(rows, typoStations, centre);
 
   showSearchRows(rows);
-  setSearchStatus(rows.length === 0 ? t("searchNone") : t("searchCredit"));
+  if (rows.length === 0) {
+    setSearchStatus(t("searchNone"));
+  } else if (wasCorrected) {
+    setSearchStatus(t("showingFor", { q: corrected }));
+  } else {
+    setSearchStatus(t("searchCredit"));
+  }
 }
 
 // Adds up to 3 YouBike stations to the list, closest first
