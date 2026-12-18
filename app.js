@@ -39,6 +39,7 @@ const TEXT = {
     bikeHere: "🚴 My bike",
     distance: "total distance",
     time: "total time",
+    arrive: "arrive about",
     myLocation: "My Location",
     trackHint: "Tap the button to show where you are. Your location stays on your phone and is never uploaded.",
     trackStart: "📍 Start Tracking",
@@ -66,7 +67,6 @@ const TEXT = {
     layersTitle: "Map Layers & Quick Jump",
     layerBikes: "YouBike Stations (live)",
     layerStops: "Train, MRT & HSR Stations",
-    layerCorridors: "Step-Free / Low-Slope Corridors",
     layerNotes: "Community Notes",
     refresh: "↻ Refresh",
     ybLoading: "Loading live YouBike stations…",
@@ -126,7 +126,6 @@ const TEXT = {
     legendUnknown: "Station: access not confirmed",
     accessYes: "♿ Wheelchair accessible (OpenStreetMap)",
     accessUnknown: "Access not confirmed yet. Been there? Add a note!",
-    legendCorridor: "Step-Free Route",
     legendRoute: "Directions: bike",
     legendRouteWalk: "Directions: walk",
     legendNote: "Community Note",
@@ -134,7 +133,13 @@ const TEXT = {
     popupBikes: "bikes",
     popupDocks: "empty docks",
     popupUpdated: "Updated {time}",
-    corridorName: "Step-Free & Low-Slope Corridor: Neili Station → Yuan Ze University (Sample)",
+    searchLabel: "Search a place, address or YouBike station",
+    searchPh: "e.g. SOGO Zhongli, 中原大學, Zhongzheng Rd 200",
+    searching: "Searching…",
+    searchNone: "Nothing found. Try a shorter name, or the street in English (e.g. Zhongzheng Rd 200).",
+    searchError: "Search is not working right now. Check your internet and try again.",
+    searchCredit: "Places from OpenStreetMap",
+    searchStation: "YouBike station",
     langButton: "中文"
   },
   zh: {
@@ -165,6 +170,7 @@ const TEXT = {
     bikeHere: "🚴 自己的車",
     distance: "總距離",
     time: "總時間",
+    arrive: "預計抵達",
     myLocation: "我的位置",
     trackHint: "按下按鈕顯示你的位置。位置只留在你的手機上，不會上傳。",
     trackStart: "📍 開始追蹤",
@@ -192,7 +198,6 @@ const TEXT = {
     layersTitle: "地圖圖層與快速前往",
     layerBikes: "YouBike 站點（即時）",
     layerStops: "火車、捷運與高鐵站",
-    layerCorridors: "無障礙／低坡度路線",
     layerNotes: "社群筆記",
     refresh: "↻ 重新整理",
     ybLoading: "正在載入即時 YouBike 站點…",
@@ -252,7 +257,6 @@ const TEXT = {
     legendUnknown: "車站：無障礙未確認",
     accessYes: "♿ 輪椅可通行（OpenStreetMap）",
     accessUnknown: "無障礙設施尚未確認。去過嗎？新增一則筆記吧！",
-    legendCorridor: "無障礙路線",
     legendRoute: "導航：騎車",
     legendRouteWalk: "導航：步行",
     legendNote: "社群筆記",
@@ -260,7 +264,13 @@ const TEXT = {
     popupBikes: "台車",
     popupDocks: "個空位",
     popupUpdated: "更新於 {time}",
-    corridorName: "無障礙低坡度路線：內壢車站 → 元智大學（範例）",
+    searchLabel: "搜尋地點、地址或 YouBike 站",
+    searchPh: "例如：SOGO 中壢、中原大學、Zhongzheng Rd 200",
+    searching: "搜尋中…",
+    searchNone: "找不到結果。試試較短的名稱，或用英文輸入路名（例如 Zhongzheng Rd 200）。",
+    searchError: "搜尋暫時無法使用，請檢查網路後再試一次。",
+    searchCredit: "地點資料來自 OpenStreetMap",
+    searchStation: "YouBike 站",
     langButton: "English"
   }
 };
@@ -478,30 +488,6 @@ map.on("style.load", () => {
 });
 
 function addMyLayers() {
-  // Step-free corridor line
-  map.addSource("corridor-source", {
-    type: "geojson",
-    data: {
-      type: "Feature",
-      geometry: {
-        type: "LineString",
-        // Sample route: TRA Neili Station -> Yuan Ze University
-        coordinates: [
-          [121.25835, 24.97256],
-          [121.26755, 24.96861]
-        ]
-      }
-    }
-  });
-
-  map.addLayer({
-    id: "corridor-layer",
-    type: "line",
-    source: "corridor-source",
-    layout: { "line-join": "round", "line-cap": "round" },
-    paint: { "line-color": "#f59e0b", "line-width": 6 }
-  });
-
   // Directions: biking parts = solid purple line, walking parts = dashed line
   map.addSource("route-source", { type: "geojson", data: routeLines });
   map.addLayer({
@@ -564,7 +550,6 @@ function addMyLayers() {
   });
 
   // Keep the layers hidden if their box is unticked
-  setLayerVisible("corridor-layer", document.getElementById("filter-corridors").checked);
   setLayerVisible("youbike-layer", document.getElementById("filter-bike").checked);
   setLayerVisible("youbike-count", document.getElementById("filter-bike").checked);
 }
@@ -574,12 +559,6 @@ function setLayerVisible(layerId, show) {
     map.setLayoutProperty(layerId, "visibility", show ? "visible" : "none");
   }
 }
-
-// Tap the corridor line to see its name
-map.on("click", "corridor-layer", (e) => {
-  if (document.getElementById("note-pin").checked) return;
-  new maplibregl.Popup().setLngLat(e.lngLat).setHTML(`<strong>${t("corridorName")}</strong>`).addTo(map);
-});
 
 // On small phone screens, start with the legend closed (tap "Legend" to open it)
 if (window.innerWidth < 820) {
@@ -715,9 +694,6 @@ document.getElementById("filter-notes").addEventListener("change", (e) => {
   markers.notes.forEach((m) => (e.target.checked ? m.addTo(map) : m.remove()));
 });
 
-document.getElementById("filter-corridors").addEventListener("change", (e) => {
-  setLayerVisible("corridor-layer", e.target.checked);
-});
 
 // ---------- Quick jump buttons ----------
 document.querySelectorAll(".chip-btn[data-lat]").forEach((btn) => {
@@ -733,6 +709,92 @@ document.getElementById("show-all-btn").addEventListener("click", () => {
   document.getElementById("follow-me").checked = false;
   map.flyTo({ center: [121.25, 24.95], zoom: 11 });
 });
+
+// =====================================================
+// SEARCH
+// Finds YouBike stations by name (from our live list) and
+// places / addresses with OpenStreetMap's free search (Nominatim).
+// We only search when you press the button, to follow their usage rules.
+// =====================================================
+let searchMarker = null; // red pin on the place you picked
+
+document.getElementById("search-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const query = document.getElementById("search-input").value.trim();
+  if (query === "") return;
+
+  const status = document.getElementById("search-status");
+  const list = document.getElementById("search-results");
+  list.innerHTML = "";
+  status.hidden = false;
+  status.textContent = t("searching");
+
+  // 1. YouBike stations whose English or Chinese name contains the words
+  const lower = query.toLowerCase();
+  const stationMatches = youbikeStations
+    .filter((s) => s.nameEn.toLowerCase().includes(lower) || s.nameTw.includes(query))
+    .slice(0, 3);
+
+  stationMatches.forEach((s) => {
+    addSearchResult("🚲", stationName(s), t("searchStation") + " · " + t("bikesDocks", { bikes: s.bikes, docks: s.docks }), () => {
+      map.flyTo({ center: [s.lng, s.lat], zoom: 17 });
+      openStationPopup(s);
+    });
+  });
+
+  // 2. Places and addresses from OpenStreetMap, only inside the Taoyuan area
+  try {
+    const url =
+      "https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=tw" +
+      "&viewbox=121.0,25.15,121.45,24.75&bounded=1" +
+      "&accept-language=" + (lang === "zh" ? "zh-TW" : "en") +
+      "&q=" + encodeURIComponent(query);
+    const response = await fetch(url);
+    const places = await response.json();
+
+    places.forEach((place) => {
+      const lat = parseFloat(place.lat);
+      const lng = parseFloat(place.lon);
+      // display_name is long ("SOGO, 357, Yuanhua Road, ..."): first part = name, the next parts = address
+      const parts = place.display_name.split(", ");
+      const name = parts[0];
+      const address = parts.slice(1, 4).join(", ");
+      addSearchResult("📍", name, address, () => showSearchPlace(lat, lng, name, address));
+    });
+
+    if (stationMatches.length === 0 && places.length === 0) {
+      status.textContent = t("searchNone");
+    } else {
+      status.textContent = t("searchCredit");
+    }
+  } catch (error) {
+    status.textContent = stationMatches.length > 0 ? t("searchCredit") : t("searchError");
+  }
+});
+
+// Adds one row to the results list
+function addSearchResult(icon, name, detail, onClick) {
+  const li = document.createElement("li");
+  li.innerHTML = `<span class="result-icon">${icon}</span>
+    <span class="result-text">${escapeHtml(name)}<small>${escapeHtml(detail)}</small></span>`;
+  li.addEventListener("click", () => {
+    document.getElementById("follow-me").checked = false;
+    onClick();
+  });
+  document.getElementById("search-results").appendChild(li);
+}
+
+// Puts a red pin on the place, with Walk / YouBike / My bike buttons
+function showSearchPlace(lat, lng, name, address) {
+  if (searchMarker !== null) searchMarker.remove();
+  const popup = new maplibregl.Popup({ offset: 30 }).setHTML(
+    `<strong>${escapeHtml(name)}</strong><br/><span class="popup-tw">${escapeHtml(address)}</span>
+    ${routeButtonsHtml(lat, lng, name)}`
+  );
+  searchMarker = new maplibregl.Marker({ color: "#ef4444" }).setLngLat([lng, lat]).setPopup(popup).addTo(map);
+  map.flyTo({ center: [lng, lat], zoom: 17 });
+  searchMarker.togglePopup();
+}
 
 // =====================================================
 // LIVE LOCATION TRACKING
@@ -1160,7 +1222,17 @@ function showRouteCard() {
 
   document.getElementById("route-distance").textContent = totalKm.toFixed(2) + " km";
   document.getElementById("route-time").textContent = Math.max(1, Math.round(totalMin)) + " min";
+
+  // Estimated time of arrival = the time now + how long the trip takes
+  const arrival = new Date(Date.now() + totalMin * 60 * 1000);
+  document.getElementById("route-arrive").textContent =
+    arrival.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
+
+// Update the arrival time every minute while a route is showing
+setInterval(() => {
+  if (routeInfo !== null) showRouteCard();
+}, 60 * 1000);
 
 document.getElementById("route-clear-btn").addEventListener("click", () => {
   routeInfo = null;

@@ -44,6 +44,19 @@
         </div>
       </div>
 
+      <!-- Search: places and addresses (OpenStreetMap) + YouBike stations by name -->
+      <section class="card search-card">
+        <form id="search-form">
+          <label for="search-input" data-i18n="searchLabel">Search a place, address or YouBike station</label>
+          <div class="search-row">
+            <input type="search" id="search-input" data-i18n-placeholder="searchPh" placeholder="e.g. SOGO Zhongli, 中原大學, Zhongzheng Rd 200" maxlength="100" />
+            <button type="submit" class="btn-primary search-btn" aria-label="Search">🔍</button>
+          </div>
+        </form>
+        <p class="hint small" id="search-status" hidden></p>
+        <ul class="search-results" id="search-results"></ul>
+      </section>
+
       <!-- Directions: shown after you press "Walk here" or "Bike here" on a station -->
       <section class="card route-card" id="route-card" hidden>
         <h2 data-i18n="routeTitle">Directions</h2>
@@ -52,6 +65,7 @@
         <div class="route-numbers">
           <div><b id="route-distance">–</b><span data-i18n="distance">total distance</span></div>
           <div><b id="route-time">–</b><span data-i18n="time">total time</span></div>
+          <div><b id="route-arrive">–</b><span data-i18n="arrive">arrive about</span></div>
         </div>
         <button type="button" class="btn-ghost" id="route-clear-btn" data-i18n="routeClear">✕ Clear route</button>
       </section>
@@ -90,11 +104,6 @@
           <input type="checkbox" id="filter-transit" checked />
           <span class="dot dot-transit"></span>
           <span data-i18n="layerStops">Train, MRT &amp; HSR Stations</span>
-        </label>
-        <label class="checkbox-row">
-          <input type="checkbox" id="filter-corridors" checked />
-          <span class="dot dot-corridor"></span>
-          <span data-i18n="layerCorridors">Step-Free / Low-Slope Corridors</span>
         </label>
         <label class="checkbox-row">
           <input type="checkbox" id="filter-notes" checked />
@@ -182,7 +191,6 @@
         <div class="legend-item"><span class="dot dot-empty"></span> <span data-i18n="legendNone">YouBike: no bikes</span></div>
         <div class="legend-item"><span class="dot dot-transit"></span> <span data-i18n="legendStop">Station: wheelchair accessible</span></div>
         <div class="legend-item"><span class="dot dot-unknown"></span> <span data-i18n="legendUnknown">Station: access not confirmed</span></div>
-        <div class="legend-item"><span class="dot dot-corridor line"></span> <span data-i18n="legendCorridor">Step-Free Route</span></div>
         <div class="legend-item"><span class="dot dot-route line"></span> <span data-i18n="legendRoute">Directions: bike</span></div>
         <div class="legend-item"><span class="dot dot-route-walk line"></span> <span data-i18n="legendRouteWalk">Directions: walk</span></div>
         <div class="legend-item"><span class="dot dot-note"></span> <span data-i18n="legendNote">Community Note</span></div>
