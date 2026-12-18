@@ -969,6 +969,17 @@ select:focus-visible {
     font-size: 0.95rem;
   }
 
+  /* While typing in the search box, shrink the map so suggestions fit above the keyboard */
+  body.typing .map-panel {
+    height: 22vh;
+    min-height: 140px;
+  }
+
+  /* No room for the legend on the small map while typing */
+  body.typing .map-legend {
+    display: none;
+  }
+
   .result-text small {
     font-size: 0.88rem;
   }

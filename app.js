@@ -146,6 +146,8 @@ const TEXT = {
     nearbyFoundMap: "{n} {name} near the map centre. Allow location to search near you.",
     nearbyNone: "No {name} found within 2 km.",
     searchClear: "✕ Clear",
+    recent: "Recent",
+    recentTitle: "Your recent searches",
     langButton: "中文"
   },
   zh: {
@@ -283,6 +285,8 @@ const TEXT = {
     nearbyFoundMap: "地圖中心附近的 {n} 間{name}。允許定位即可搜尋你附近。",
     nearbyNone: "2 公里內找不到{name}。",
     searchClear: "✕ 清除",
+    recent: "最近",
+    recentTitle: "最近的搜尋",
     langButton: "English"
   }
 };
@@ -768,10 +772,105 @@ function categoryName(cat) {
   return lang === "zh" ? cat.zh : cat.en;
 }
 
-// Finds a kind of place in what you typed, e.g. "convenience store" -> Convenience stores
+// ---------- Typo help ----------
+// How many single-letter changes (add, remove or swap a letter) turn word a into word b.
+// This is the "Levenshtein distance". e.g. "starbuks" -> "starbucks" = 1
+function editDistance(a, b) {
+  let previous = [];
+  for (let j = 0; j <= b.length; j++) previous.push(j);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const change = a[i - 1] === b[j - 1] ? 0 : 1;
+      current.push(Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + change));
+    }
+    previous = current;
+  }
+  return previous[b.length];
+}
+
+// true if what you typed is the start of a word ("conv" -> "convenience"),
+// or, when allowTypos is true, nearly the word ("convinience", "pharmcy", "cofee")
+function nearlyMatches(typed, word, allowTypos) {
+  if (typed.length >= 2 && word.startsWith(typed)) return true;
+  if (!allowTypos || typed.length < 5) return false; // short words: too easy to guess wrong
+  const allowed = typed.length >= 8 ? 2 : 1; // longer words may have more typos
+  return (
+    editDistance(typed, word) <= allowed ||
+    editDistance(typed, word.slice(0, typed.length)) <= allowed
+  );
+}
+
+// Splits text into lowercase words: "Zhongli Central Park" -> ["zhongli", "central", "park"]
+function wordsOf(text) {
+  return text.toLowerCase().split(/[^a-z0-9\u4e00-\u9fff]+/).filter((w) => w !== "");
+}
+
+// true if every word you typed matches some word in the name
+// (allowTypos = also accept small spelling mistakes)
+function nameMatches(query, name, allowTypos) {
+  if (name.toLowerCase().includes(query.toLowerCase())) return true;
+  const typedWords = wordsOf(query);
+  const nameWords = wordsOf(name);
+  if (typedWords.length === 0) return false;
+  return typedWords.every((tw) => nameWords.some((nw) => nearlyMatches(tw, nw, allowTypos)));
+}
+
+// Finds a kind of place in what you typed, even with a typo:
+// "convenience store", "convinience", "pharmcy", "咖啡" -> that kind of place
+// (the guess only uses the FIRST word, so "zhongli central park" is not "parking")
 function findCategory(text) {
   const lower = text.toLowerCase();
-  return CATEGORIES.find((cat) => cat.words.some((word) => lower.includes(word))) || null;
+  const firstWord = wordsOf(text)[0] || "";
+  return (
+    CATEGORIES.find((cat) =>
+      cat.words.some((word) => lower.includes(word) || nearlyMatches(firstWord, word, true))
+    ) || null
+  );
+}
+
+// ---------- Recent searches (saved in this browser) ----------
+let recentSearches = JSON.parse(localStorage.getItem("recentSearches") || "[]");
+
+function saveRecent(item) {
+  // Put it first, remove the same one from further down, keep 6
+  recentSearches = recentSearches.filter((r) => r.name !== item.name);
+  recentSearches.unshift(item);
+  recentSearches = recentSearches.slice(0, 6);
+  localStorage.setItem("recentSearches", JSON.stringify(recentSearches));
+}
+
+// Turns a saved recent search back into a row for the list
+function recentRow(item) {
+  return {
+    icon: "🕘",
+    name: item.name,
+    detail: t("recent") + (item.detail ? " · " + item.detail : ""),
+    save: item,
+    onClick: () => openRecent(item)
+  };
+}
+
+function openRecent(item) {
+  if (item.kind === "category") {
+    const cat = CATEGORIES.find((c) => c.tag === item.tag);
+    if (cat) showNearby(cat);
+  } else if (item.kind === "station") {
+    const st = youbikeStations.find((x) => x.id === item.id);
+    if (st) {
+      map.flyTo({ center: [st.lng, st.lat], zoom: 17 });
+      openStationPopup(st);
+    }
+  } else {
+    showSearchPlace(item.lat, item.lng, item.name, item.detail);
+  }
+}
+
+// When you tap the empty search box, show your recent searches
+function showRecentSearches() {
+  if (recentSearches.length === 0) return;
+  showSearchRows(recentSearches.map(recentRow));
+  setSearchStatus(t("recentTitle"));
 }
 
 // Where "near" means: your position if we know it, otherwise the middle of the map
@@ -807,23 +906,46 @@ function showCategoryChips() {
   });
 }
 
-// Suggestions while you type (waits 0.4 s after your last key)
+// Suggestions while you type (waits 0.25 s after your last key).
+// One Chinese character is enough; English needs 2 letters.
 document.getElementById("search-input").addEventListener("input", (e) => {
   clearTimeout(typingTimer);
   const query = e.target.value.trim();
-  if (query.length < 2) {
+  const isChinese = /[\u4e00-\u9fff]/.test(query);
+  if (query.length === 0) {
+    clearSearchResults();
+    showRecentSearches();
+    return;
+  }
+  if (query.length < 2 && !isChinese) {
     clearSearchResults();
     return;
   }
-  typingTimer = setTimeout(() => runSearch(query), 400);
+  typingTimer = setTimeout(() => runSearch(query), 250);
 });
 
-// Pressing Enter or 🔍 searches straight away
-document.getElementById("search-form").addEventListener("submit", (e) => {
+// Tapping the empty box shows recent searches.
+// On a phone the map gets smaller while you type, so the list fits above the keyboard.
+document.getElementById("search-input").addEventListener("focus", (e) => {
+  document.body.classList.add("typing");
+  if (e.target.value.trim() === "") showRecentSearches();
+});
+
+document.getElementById("search-input").addEventListener("blur", () => {
+  // wait a moment so a tap on a suggestion still counts
+  setTimeout(() => document.body.classList.remove("typing"), 300);
+});
+
+// Pressing Enter or 🔍 picks the first suggestion (or searches if there is none yet)
+document.getElementById("search-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   clearTimeout(typingTimer);
   const query = document.getElementById("search-input").value.trim();
-  if (query !== "") runSearch(query);
+  if (query === "") return;
+  await runSearch(query);
+  const first = document.querySelector("#search-results li");
+  if (first) first.click();
+  document.getElementById("search-input").blur(); // closes the phone keyboard
 });
 
 function clearSearchResults() {
@@ -864,6 +986,18 @@ function setSearchStatus(text) {
   status.textContent = text;
 }
 
+// Gets JSON from a web address. If the first try fails (bad signal on the move), try once more.
+async function fetchJson(url) {
+  try {
+    const response = await fetch(url);
+    return await response.json();
+  } catch (error) {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    const response = await fetch(url);
+    return await response.json();
+  }
+}
+
 async function runSearch(query) {
   const myCount = ++searchCount;
   const centre = searchCentre();
@@ -872,6 +1006,12 @@ async function runSearch(query) {
   // Build the new list first, then swap it in, so the list doesn't flicker
   const rows = [];
 
+  // 0. Recent searches that match what you typed
+  recentSearches
+    .filter((r) => nameMatches(query, r.name, true))
+    .slice(0, 2)
+    .forEach((r) => rows.push(recentRow(r)));
+
   // 1. A kind of place? Offer "Convenience stores near you"
   const cat = findCategory(query);
   if (cat !== null) {
@@ -879,36 +1019,23 @@ async function runSearch(query) {
       icon: "🔎",
       name: t(centre.isYou ? "nearbyTitle" : "nearbyTitleMap", { name: categoryName(cat) }),
       detail: t("nearbyTap"),
+      save: { kind: "category", tag: cat.tag, name: cat.icon + " " + categoryName(cat), detail: "" },
       onClick: () => showNearby(cat)
     });
   }
 
-  // 2. YouBike stations with that name (closest first)
-  const lower = query.toLowerCase();
-  youbikeStations
-    .filter((s) => s.nameEn.toLowerCase().includes(lower) || s.nameTw.includes(query))
-    .map((s) => ({ s: s, meters: getDistance(centre.lat, centre.lng, s.lat, s.lng) }))
-    .sort((a, b) => a.meters - b.meters)
-    .slice(0, 3)
-    .forEach((item) => {
-      rows.push({
-        icon: "🚲",
-        name: stationName(item.s),
-        detail: formatMeters(item.meters) + " · " + t("bikesDocks", { bikes: item.s.bikes, docks: item.s.docks }),
-        onClick: () => {
-          map.flyTo({ center: [item.s.lng, item.s.lat], zoom: 17 });
-          openStationPopup(item.s);
-        }
-      });
-    });
+  // 2. YouBike stations with that name (closest first).
+  //    Exact matches go here; ones with a typo are added after the places (step 4).
+  const exactStations = youbikeStations.filter((s) => nameMatches(query, s.nameEn, false) || s.nameTw.includes(query));
+  const typoStations = youbikeStations.filter((s) => !exactStations.includes(s) && nameMatches(query, s.nameEn, true));
+  addStationRows(rows, exactStations, centre);
 
   // 3. Places and addresses from Photon, nearer ones ranked higher
   try {
     const url =
       `${PHOTON}/api/?q=${encodeURIComponent(query)}&limit=6&bbox=${TAOYUAN_BOX}` +
       `&lat=${centre.lat}&lon=${centre.lng}` + (lang === "en" ? "&lang=en" : "");
-    const response = await fetch(url);
-    const data = await response.json();
+    const data = await fetchJson(url);
     if (myCount !== searchCount) return; // a newer search has started
 
     data.features.forEach((f) => {
@@ -920,6 +1047,7 @@ async function runSearch(query) {
         icon: "📍",
         name: place.name,
         detail: formatMeters(meters) + (place.address ? " · " + place.address : ""),
+        save: { kind: "place", name: place.name, detail: place.address, lat: place.lat, lng: place.lng },
         onClick: () => showSearchPlace(place.lat, place.lng, place.name, place.address)
       });
     });
@@ -932,8 +1060,31 @@ async function runSearch(query) {
     }
   }
 
+  // 4. YouBike stations that match with a small typo
+  addStationRows(rows, typoStations, centre);
+
   showSearchRows(rows);
   setSearchStatus(rows.length === 0 ? t("searchNone") : t("searchCredit"));
+}
+
+// Adds up to 3 YouBike stations to the list, closest first
+function addStationRows(rows, stations, centre) {
+  stations
+    .map((s) => ({ s: s, meters: getDistance(centre.lat, centre.lng, s.lat, s.lng) }))
+    .sort((a, b) => a.meters - b.meters)
+    .slice(0, 3)
+    .forEach((item) => {
+      rows.push({
+        icon: "🚲",
+        name: stationName(item.s),
+        detail: formatMeters(item.meters) + " · " + t("bikesDocks", { bikes: item.s.bikes, docks: item.s.docks }),
+        save: { kind: "station", id: item.s.id, name: stationName(item.s), detail: "YouBike" },
+        onClick: () => {
+          map.flyTo({ center: [item.s.lng, item.s.lat], zoom: 17 });
+          openStationPopup(item.s);
+        }
+      });
+    });
 }
 
 // Turns one Photon result into { name, address, lat, lng }
@@ -973,8 +1124,7 @@ async function loadNearby(cat) {
 
   try {
     const url = `${PHOTON}/reverse?lat=${centre.lat}&lon=${centre.lng}&radius=2&limit=10&osm_tag=${cat.tag}`;
-    const response = await fetch(url);
-    const data = await response.json();
+    const data = await fetchJson(url);
     if (myCount !== searchCount) return;
 
     const places = data.features
@@ -1001,6 +1151,7 @@ async function loadNearby(cat) {
         icon: `<b class="result-num">${i + 1}</b>`,
         name: place.name,
         detail: `${formatMeters(place.meters)} · 🚶 ${walkMin} min` + (place.address ? " · " + place.address : ""),
+        save: { kind: "place", name: place.name, detail: place.address, lat: place.lat, lng: place.lng },
         onClick: () => showSearchPlace(place.lat, place.lng, place.name, place.address)
       };
     });
@@ -1035,6 +1186,7 @@ function showSearchRows(rows) {
       <span class="result-text">${escapeHtml(row.name)}<small>${escapeHtml(row.detail)}</small></span>`;
     li.addEventListener("click", () => {
       document.getElementById("follow-me").checked = false;
+      if (row.save) saveRecent(row.save);
       row.onClick();
     });
     list.appendChild(li);

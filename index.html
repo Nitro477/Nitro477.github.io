@@ -7,7 +7,7 @@
   <title>Accessible Transit &amp; Bike Planner | SDG 11 &amp; 13</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <!-- ?v= is the version: change it after each update so browsers load the new file -->
-  <link rel="stylesheet" href="style.css?v=2026-12-18c" />
+  <link rel="stylesheet" href="style.css?v=2026-12-18d" />
 </head>
 <body>
   <!-- Every element with data-i18n="key" gets its text from the TEXT list in app.js (English / 中文) -->
@@ -54,12 +54,13 @@
             <button type="submit" class="btn-primary search-btn" aria-label="Search">🔍</button>
           </div>
         </form>
-        <div class="category-chips" id="category-chips"></div>
+        <!-- Suggestions appear right under the box while you type -->
         <div class="search-status-row">
           <p class="hint small" id="search-status" hidden></p>
           <button type="button" class="btn-small" id="search-clear-btn" data-i18n="searchClear" hidden>✕ Clear</button>
         </div>
         <ul class="search-results" id="search-results"></ul>
+        <div class="category-chips" id="category-chips"></div>
       </section>
 
       <!-- Directions: shown after you press "Walk here" or "Bike here" on a station -->
@@ -206,6 +207,6 @@
   </main>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="app.js?v=2026-12-18c"></script>
+  <script src="app.js?v=2026-12-18d"></script>
 </body>
 </html>
