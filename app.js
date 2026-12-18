@@ -145,6 +145,7 @@ const TEXT = {
     nearbyFound: "{n} {name} closest to you, nearest first",
     nearbyFoundMap: "{n} {name} near the map centre. Allow location to search near you.",
     nearbyNone: "No {name} found within 2 km.",
+    searchClear: "✕ Clear",
     langButton: "中文"
   },
   zh: {
@@ -281,6 +282,7 @@ const TEXT = {
     nearbyFound: "離你最近的 {n} 間{name}，由近到遠",
     nearbyFoundMap: "地圖中心附近的 {n} 間{name}。允許定位即可搜尋你附近。",
     nearbyNone: "2 公里內找不到{name}。",
+    searchClear: "✕ 清除",
     langButton: "English"
   }
 };
@@ -759,6 +761,7 @@ let knownPos = null;      // your position from a one-time location check (not t
 let searchMarker = null;  // red pin on the place you picked
 let nearbyPins = [];      // numbered pins for "closest" results
 let typingTimer = null;   // waits until you stop typing
+let activeCategory = null; // the "near me" button that is switched on (null = none)
 let searchCount = 0;      // so an old, slow answer can't replace a newer one
 
 function categoryName(cat) {
@@ -790,9 +793,16 @@ function showCategoryChips() {
   CATEGORIES.filter((cat) => cat.chip).forEach((cat) => {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "cat-chip";
+    btn.className = cat === activeCategory ? "cat-chip active" : "cat-chip";
     btn.textContent = cat.icon + " " + categoryName(cat);
-    btn.addEventListener("click", () => showNearby(cat));
+    btn.addEventListener("click", () => {
+      // Tapping the button that is already on turns it off
+      if (cat === activeCategory) {
+        clearSearch();
+      } else {
+        showNearby(cat);
+      }
+    });
     box.appendChild(btn);
   });
 }
@@ -819,7 +829,34 @@ document.getElementById("search-form").addEventListener("submit", (e) => {
 function clearSearchResults() {
   document.getElementById("search-results").innerHTML = "";
   document.getElementById("search-status").hidden = true;
+  updateClearButton();
 }
+
+// Removes everything the search put on the page and the map
+function clearSearch() {
+  clearTimeout(typingTimer);
+  searchCount++; // ignore any search that is still loading
+  document.getElementById("search-input").value = "";
+  nearbyPins.forEach((m) => m.remove());
+  nearbyPins = [];
+  if (searchMarker !== null) searchMarker.remove();
+  searchMarker = null;
+  activeCategory = null;
+  showCategoryChips();
+  clearSearchResults();
+}
+
+// The ✕ Clear button only shows when there is something to clear
+function updateClearButton() {
+  const hasStuff =
+    document.getElementById("search-results").children.length > 0 ||
+    nearbyPins.length > 0 ||
+    searchMarker !== null ||
+    document.getElementById("search-input").value !== "";
+  document.getElementById("search-clear-btn").hidden = !hasStuff;
+}
+
+document.getElementById("search-clear-btn").addEventListener("click", clearSearch);
 
 function setSearchStatus(text) {
   const status = document.getElementById("search-status");
@@ -910,6 +947,8 @@ function photonPlace(f) {
 
 // Shows the closest places of one kind, nearest first, with numbered pins on the map
 function showNearby(cat) {
+  activeCategory = cat;
+  showCategoryChips(); // highlight the button that is now on
   // Ask for your location once (a better "near you"); if not allowed, use the map centre
   if (lastPos === null && knownPos === null && navigator.geolocation) {
     setSearchStatus(t("trackFinding"));
@@ -1000,6 +1039,7 @@ function showSearchRows(rows) {
     });
     list.appendChild(li);
   });
+  updateClearButton();
 }
 
 // Puts a red pin on the place, with Walk / YouBike / My bike buttons
@@ -1012,6 +1052,7 @@ function showSearchPlace(lat, lng, name, address) {
   searchMarker = new maplibregl.Marker({ color: "#ef4444" }).setLngLat([lng, lat]).setPopup(popup).addTo(map);
   map.flyTo({ center: [lng, lat], zoom: 17 });
   searchMarker.togglePopup();
+  updateClearButton();
 }
 
 // =====================================================
