@@ -47,12 +47,13 @@
       <!-- Search: places and addresses (OpenStreetMap) + YouBike stations by name -->
       <section class="card search-card">
         <form id="search-form">
-          <label for="search-input" data-i18n="searchLabel">Search a place, address or YouBike station</label>
+          <label for="search-input" data-i18n="searchLabel">Search places, addresses or YouBike stations</label>
           <div class="search-row">
-            <input type="search" id="search-input" data-i18n-placeholder="searchPh" placeholder="e.g. SOGO Zhongli, 中原大學, Zhongzheng Rd 200" maxlength="100" />
+            <input type="search" id="search-input" data-i18n-placeholder="searchPh" placeholder="e.g. convenience store, SOGO, 中原大學, Zhongzheng Rd 200" maxlength="100" autocomplete="off" />
             <button type="submit" class="btn-primary search-btn" aria-label="Search">🔍</button>
           </div>
         </form>
+        <div class="category-chips" id="category-chips"></div>
         <p class="hint small" id="search-status" hidden></p>
         <ul class="search-results" id="search-results"></ul>
       </section>

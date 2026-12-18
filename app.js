@@ -133,13 +133,18 @@ const TEXT = {
     popupBikes: "bikes",
     popupDocks: "empty docks",
     popupUpdated: "Updated {time}",
-    searchLabel: "Search a place, address or YouBike station",
-    searchPh: "e.g. SOGO Zhongli, 中原大學, Zhongzheng Rd 200",
+    searchLabel: "Search places, addresses or YouBike stations",
+    searchPh: "e.g. convenience store, SOGO, 中原大學, Zhongzheng Rd 200",
     searching: "Searching…",
     searchNone: "Nothing found. Try a shorter name, or the street in English (e.g. Zhongzheng Rd 200).",
     searchError: "Search is not working right now. Check your internet and try again.",
-    searchCredit: "Places from OpenStreetMap",
-    searchStation: "YouBike station",
+    searchCredit: "Closest first · places from OpenStreetMap",
+    nearbyTitle: "{name} near you",
+    nearbyTitleMap: "{name} near the map centre",
+    nearbyTap: "Tap to list the closest ones",
+    nearbyFound: "{n} {name} closest to you, nearest first",
+    nearbyFoundMap: "{n} {name} near the map centre. Allow location to search near you.",
+    nearbyNone: "No {name} found within 2 km.",
     langButton: "中文"
   },
   zh: {
@@ -265,12 +270,17 @@ const TEXT = {
     popupDocks: "個空位",
     popupUpdated: "更新於 {time}",
     searchLabel: "搜尋地點、地址或 YouBike 站",
-    searchPh: "例如：SOGO 中壢、中原大學、Zhongzheng Rd 200",
+    searchPh: "例如：便利商店、SOGO、中原大學、中正路",
     searching: "搜尋中…",
     searchNone: "找不到結果。試試較短的名稱，或用英文輸入路名（例如 Zhongzheng Rd 200）。",
     searchError: "搜尋暫時無法使用，請檢查網路後再試一次。",
-    searchCredit: "地點資料來自 OpenStreetMap",
-    searchStation: "YouBike 站",
+    searchCredit: "由近到遠 · 地點資料來自 OpenStreetMap",
+    nearbyTitle: "你附近的{name}",
+    nearbyTitleMap: "地圖中心附近的{name}",
+    nearbyTap: "點一下列出最近的地點",
+    nearbyFound: "離你最近的 {n} 間{name}，由近到遠",
+    nearbyFoundMap: "地圖中心附近的 {n} 間{name}。允許定位即可搜尋你附近。",
+    nearbyNone: "2 公里內找不到{name}。",
     langButton: "English"
   }
 };
@@ -711,77 +721,285 @@ document.getElementById("show-all-btn").addEventListener("click", () => {
 });
 
 // =====================================================
-// SEARCH
-// Finds YouBike stations by name (from our live list) and
-// places / addresses with OpenStreetMap's free search (Nominatim).
-// We only search when you press the button, to follow their usage rules.
+// SEARCH (works like a map app)
+// - Suggestions show up while you type (Photon, a free OpenStreetMap search)
+// - Places closer to you (or to the map centre) come first
+// - Type a kind of place ("convenience store", "咖啡") or tap a button
+//   to see the closest ones, nearest first
 // =====================================================
-let searchMarker = null; // red pin on the place you picked
+const PHOTON = "https://photon.komoot.io";
+const TAOYUAN_BOX = "121.0,24.75,121.45,25.15";
 
-document.getElementById("search-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const query = document.getElementById("search-input").value.trim();
-  if (query === "") return;
+// Kinds of places. "tag" is the OpenStreetMap type, "words" are what people might type.
+// chip: true = it also gets a quick button under the search box.
+const CATEGORIES = [
+  { tag: "shop:convenience", icon: "🏪", en: "Convenience stores", zh: "便利商店", chip: true,
+    words: ["convenience", "conveni", "7-11", "7-eleven", "711", "seven eleven", "familymart", "family mart", "hi-life", "ok mart", "便利", "超商", "全家", "萊爾富", "小七"] },
+  { tag: "amenity:cafe", icon: "☕", en: "Cafés", zh: "咖啡廳", chip: true,
+    words: ["cafe", "café", "coffee", "咖啡", "starbucks", "louisa"] },
+  { tag: "amenity:fast_food", icon: "🍔", en: "Fast food", zh: "速食", chip: false,
+    words: ["fast food", "mcdonald", "burger", "kfc", "速食", "麥當勞"] },
+  { tag: "amenity:restaurant", icon: "🍜", en: "Restaurants", zh: "餐廳", chip: true,
+    words: ["restaurant", "food", "餐廳", "美食"] },
+  { tag: "shop:supermarket", icon: "🛒", en: "Supermarkets", zh: "超市", chip: true,
+    words: ["supermarket", "grocery", "pxmart", "carrefour", "超市", "全聯", "家樂福"] },
+  { tag: "amenity:pharmacy", icon: "💊", en: "Pharmacies", zh: "藥局", chip: true,
+    words: ["pharmacy", "drugstore", "medicine", "藥局", "藥房"] },
+  { tag: "amenity:hospital", icon: "🏥", en: "Hospitals", zh: "醫院", chip: true,
+    words: ["hospital", "醫院"] },
+  { tag: "amenity:clinic", icon: "🩺", en: "Clinics", zh: "診所", chip: false,
+    words: ["clinic", "doctor", "診所"] },
+  { tag: "amenity:bank", icon: "🏦", en: "Banks", zh: "銀行", chip: false,
+    words: ["bank", "銀行"] },
+  { tag: "amenity:parking", icon: "🅿️", en: "Parking", zh: "停車場", chip: false,
+    words: ["parking", "停車"] }
+];
 
-  const status = document.getElementById("search-status");
-  const list = document.getElementById("search-results");
-  list.innerHTML = "";
-  status.hidden = false;
-  status.textContent = t("searching");
+let knownPos = null;      // your position from a one-time location check (not tracking)
+let searchMarker = null;  // red pin on the place you picked
+let nearbyPins = [];      // numbered pins for "closest" results
+let typingTimer = null;   // waits until you stop typing
+let searchCount = 0;      // so an old, slow answer can't replace a newer one
 
-  // 1. YouBike stations whose English or Chinese name contains the words
-  const lower = query.toLowerCase();
-  const stationMatches = youbikeStations
-    .filter((s) => s.nameEn.toLowerCase().includes(lower) || s.nameTw.includes(query))
-    .slice(0, 3);
+function categoryName(cat) {
+  return lang === "zh" ? cat.zh : cat.en;
+}
 
-  stationMatches.forEach((s) => {
-    addSearchResult("🚲", stationName(s), t("searchStation") + " · " + t("bikesDocks", { bikes: s.bikes, docks: s.docks }), () => {
-      map.flyTo({ center: [s.lng, s.lat], zoom: 17 });
-      openStationPopup(s);
-    });
+// Finds a kind of place in what you typed, e.g. "convenience store" -> Convenience stores
+function findCategory(text) {
+  const lower = text.toLowerCase();
+  return CATEGORIES.find((cat) => cat.words.some((word) => lower.includes(word))) || null;
+}
+
+// Where "near" means: your position if we know it, otherwise the middle of the map
+function searchCentre() {
+  if (lastPos !== null) return { lat: lastPos.lat, lng: lastPos.lng, isYou: true };
+  if (knownPos !== null) return { lat: knownPos.lat, lng: knownPos.lng, isYou: true };
+  const c = map.getCenter();
+  return { lat: c.lat, lng: c.lng, isYou: false };
+}
+
+function formatMeters(m) {
+  return m < 1000 ? Math.round(m) + " m" : (m / 1000).toFixed(1) + " km";
+}
+
+// Quick buttons under the search box (made from CATEGORIES)
+function showCategoryChips() {
+  const box = document.getElementById("category-chips");
+  box.innerHTML = "";
+  CATEGORIES.filter((cat) => cat.chip).forEach((cat) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cat-chip";
+    btn.textContent = cat.icon + " " + categoryName(cat);
+    btn.addEventListener("click", () => showNearby(cat));
+    box.appendChild(btn);
   });
+}
 
-  // 2. Places and addresses from OpenStreetMap, only inside the Taoyuan area
-  try {
-    const url =
-      "https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=tw" +
-      "&viewbox=121.0,25.15,121.45,24.75&bounded=1" +
-      "&accept-language=" + (lang === "zh" ? "zh-TW" : "en") +
-      "&q=" + encodeURIComponent(query);
-    const response = await fetch(url);
-    const places = await response.json();
-
-    places.forEach((place) => {
-      const lat = parseFloat(place.lat);
-      const lng = parseFloat(place.lon);
-      // display_name is long ("SOGO, 357, Yuanhua Road, ..."): first part = name, the next parts = address
-      const parts = place.display_name.split(", ");
-      const name = parts[0];
-      const address = parts.slice(1, 4).join(", ");
-      addSearchResult("📍", name, address, () => showSearchPlace(lat, lng, name, address));
-    });
-
-    if (stationMatches.length === 0 && places.length === 0) {
-      status.textContent = t("searchNone");
-    } else {
-      status.textContent = t("searchCredit");
-    }
-  } catch (error) {
-    status.textContent = stationMatches.length > 0 ? t("searchCredit") : t("searchError");
+// Suggestions while you type (waits 0.4 s after your last key)
+document.getElementById("search-input").addEventListener("input", (e) => {
+  clearTimeout(typingTimer);
+  const query = e.target.value.trim();
+  if (query.length < 2) {
+    clearSearchResults();
+    return;
   }
+  typingTimer = setTimeout(() => runSearch(query), 400);
 });
 
-// Adds one row to the results list
-function addSearchResult(icon, name, detail, onClick) {
-  const li = document.createElement("li");
-  li.innerHTML = `<span class="result-icon">${icon}</span>
-    <span class="result-text">${escapeHtml(name)}<small>${escapeHtml(detail)}</small></span>`;
-  li.addEventListener("click", () => {
+// Pressing Enter or 🔍 searches straight away
+document.getElementById("search-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  clearTimeout(typingTimer);
+  const query = document.getElementById("search-input").value.trim();
+  if (query !== "") runSearch(query);
+});
+
+function clearSearchResults() {
+  document.getElementById("search-results").innerHTML = "";
+  document.getElementById("search-status").hidden = true;
+}
+
+function setSearchStatus(text) {
+  const status = document.getElementById("search-status");
+  status.hidden = false;
+  status.textContent = text;
+}
+
+async function runSearch(query) {
+  const myCount = ++searchCount;
+  const centre = searchCentre();
+  setSearchStatus(t("searching"));
+
+  // Build the new list first, then swap it in, so the list doesn't flicker
+  const rows = [];
+
+  // 1. A kind of place? Offer "Convenience stores near you"
+  const cat = findCategory(query);
+  if (cat !== null) {
+    rows.push({
+      icon: "🔎",
+      name: t(centre.isYou ? "nearbyTitle" : "nearbyTitleMap", { name: categoryName(cat) }),
+      detail: t("nearbyTap"),
+      onClick: () => showNearby(cat)
+    });
+  }
+
+  // 2. YouBike stations with that name (closest first)
+  const lower = query.toLowerCase();
+  youbikeStations
+    .filter((s) => s.nameEn.toLowerCase().includes(lower) || s.nameTw.includes(query))
+    .map((s) => ({ s: s, meters: getDistance(centre.lat, centre.lng, s.lat, s.lng) }))
+    .sort((a, b) => a.meters - b.meters)
+    .slice(0, 3)
+    .forEach((item) => {
+      rows.push({
+        icon: "🚲",
+        name: stationName(item.s),
+        detail: formatMeters(item.meters) + " · " + t("bikesDocks", { bikes: item.s.bikes, docks: item.s.docks }),
+        onClick: () => {
+          map.flyTo({ center: [item.s.lng, item.s.lat], zoom: 17 });
+          openStationPopup(item.s);
+        }
+      });
+    });
+
+  // 3. Places and addresses from Photon, nearer ones ranked higher
+  try {
+    const url =
+      `${PHOTON}/api/?q=${encodeURIComponent(query)}&limit=6&bbox=${TAOYUAN_BOX}` +
+      `&lat=${centre.lat}&lon=${centre.lng}` + (lang === "en" ? "&lang=en" : "");
+    const response = await fetch(url);
+    const data = await response.json();
+    if (myCount !== searchCount) return; // a newer search has started
+
+    data.features.forEach((f) => {
+      const place = photonPlace(f);
+      const meters = getDistance(centre.lat, centre.lng, place.lat, place.lng);
+      // Typed a kind of place? Then skip far-away places that only share the name
+      if (cat !== null && meters > 3000) return;
+      rows.push({
+        icon: "📍",
+        name: place.name,
+        detail: formatMeters(meters) + (place.address ? " · " + place.address : ""),
+        onClick: () => showSearchPlace(place.lat, place.lng, place.name, place.address)
+      });
+    });
+  } catch (error) {
+    if (myCount !== searchCount) return;
+    if (rows.length === 0) {
+      showSearchRows([]);
+      setSearchStatus(t("searchError"));
+      return;
+    }
+  }
+
+  showSearchRows(rows);
+  setSearchStatus(rows.length === 0 ? t("searchNone") : t("searchCredit"));
+}
+
+// Turns one Photon result into { name, address, lat, lng }
+function photonPlace(f) {
+  const p = f.properties;
+  const street = [p.street, p.housenumber].filter(Boolean).join(" ");
+  const name = p.name || street || p.district || p.city || "?";
+  const address = [p.name ? street : "", p.district, p.city].filter(Boolean).join(", ");
+  return { name: name, address: address, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] };
+}
+
+// Shows the closest places of one kind, nearest first, with numbered pins on the map
+function showNearby(cat) {
+  // Ask for your location once (a better "near you"); if not allowed, use the map centre
+  if (lastPos === null && knownPos === null && navigator.geolocation) {
+    setSearchStatus(t("trackFinding"));
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        knownPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        placeMeMarker(knownPos.lat, knownPos.lng);
+        loadNearby(cat);
+      },
+      () => loadNearby(cat),
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  } else {
+    loadNearby(cat);
+  }
+}
+
+async function loadNearby(cat) {
+  const myCount = ++searchCount;
+  const centre = searchCentre();
+  setSearchStatus(t("searching"));
+
+  try {
+    const url = `${PHOTON}/reverse?lat=${centre.lat}&lon=${centre.lng}&radius=2&limit=10&osm_tag=${cat.tag}`;
+    const response = await fetch(url);
+    const data = await response.json();
+    if (myCount !== searchCount) return;
+
+    const places = data.features
+      .map((f) => {
+        const place = photonPlace(f);
+        place.meters = getDistance(centre.lat, centre.lng, place.lat, place.lng);
+        return place;
+      })
+      .sort((a, b) => a.meters - b.meters);
+
+    // Remove the old numbered pins and add new ones
+    nearbyPins.forEach((m) => m.remove());
+    nearbyPins = [];
+
+    const rows = places.map((place, i) => {
+      const walkMin = Math.max(1, Math.round((place.meters / 1000 / 5) * 60));
+      const el = document.createElement("div");
+      el.className = "nearby-pin";
+      el.textContent = i + 1;
+      el.addEventListener("click", () => showSearchPlace(place.lat, place.lng, place.name, place.address));
+      nearbyPins.push(new maplibregl.Marker({ element: el }).setLngLat([place.lng, place.lat]).addTo(map));
+
+      return {
+        icon: `<b class="result-num">${i + 1}</b>`,
+        name: place.name,
+        detail: `${formatMeters(place.meters)} · 🚶 ${walkMin} min` + (place.address ? " · " + place.address : ""),
+        onClick: () => showSearchPlace(place.lat, place.lng, place.name, place.address)
+      };
+    });
+
+    showSearchRows(rows);
+    if (places.length === 0) {
+      setSearchStatus(t("nearbyNone", { name: categoryName(cat) }));
+      return;
+    }
+    setSearchStatus(t(centre.isYou ? "nearbyFound" : "nearbyFoundMap", { n: places.length, name: categoryName(cat) }));
+
+    // Zoom so you and all the pins fit
+    const bounds = new maplibregl.LngLatBounds();
+    bounds.extend([centre.lng, centre.lat]);
+    places.forEach((place) => bounds.extend([place.lng, place.lat]));
     document.getElementById("follow-me").checked = false;
-    onClick();
+    map.fitBounds(bounds, { padding: 60, maxZoom: 17 });
+  } catch (error) {
+    if (myCount !== searchCount) return;
+    setSearchStatus(t("searchError"));
+  }
+}
+
+// Puts the rows into the results list
+function showSearchRows(rows) {
+  const list = document.getElementById("search-results");
+  list.innerHTML = "";
+  rows.forEach((row) => {
+    const li = document.createElement("li");
+    // row.icon is our own emoji or number, never text from the internet
+    li.innerHTML = `<span class="result-icon">${row.icon}</span>
+      <span class="result-text">${escapeHtml(row.name)}<small>${escapeHtml(row.detail)}</small></span>`;
+    li.addEventListener("click", () => {
+      document.getElementById("follow-me").checked = false;
+      row.onClick();
+    });
+    list.appendChild(li);
   });
-  document.getElementById("search-results").appendChild(li);
 }
 
 // Puts a red pin on the place, with Walk / YouBike / My bike buttons
@@ -1483,6 +1701,7 @@ function applyLanguage() {
   showYoubikeStatus();
   showAreaLabels();
   showRouteCard();
+  showCategoryChips();
   calculate();
   showTrips();
   showNotes();
